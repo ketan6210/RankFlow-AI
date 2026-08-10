@@ -1,0 +1,9 @@
+[project]
+name = "rankflow-ai"
+version = "0.1.0"
+requires-python = ">=3.11,<3.14"
+dependencies = ["fastapi==0.116.1", "uvicorn[standard]==0.35.0", "numpy==2.2.6", "torch==2.7.1", "faiss-cpu==1.11.0", "lightgbm==4.6.0", "pydantic==2.11.7", "httpx==0.28.1"]
+[dependency-groups]
+dev = ["pytest==8.4.1"]
+[tool.pytest.ini_options]
+pythonpath = ["."]

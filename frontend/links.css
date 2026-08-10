@@ -1,0 +1,8 @@
+.article-link {
+  color: var(--ink);
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.article-link:hover { color: var(--accent); }
+.article-link span { font: 400 14px system-ui; }

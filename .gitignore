@@ -1,0 +1,12 @@
+.venv/
+.DS_Store
+.pytest_cache/
+RankFlow_AI_Build_Spec.md.pdf
+__pycache__/
+*.pyc
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+artifacts/*
+!artifacts/.gitkeep
