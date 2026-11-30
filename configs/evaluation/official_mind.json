@@ -1,0 +1,6 @@
+{
+  "evaluation_mode": "official_mind",
+  "behaviors": "data/raw/MINDsmall_dev/behaviors.tsv",
+  "output": "artifacts/evaluation/official_mind_metrics.json",
+  "max_impressions": null
+}

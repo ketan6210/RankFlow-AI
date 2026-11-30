@@ -1,0 +1,7 @@
+{
+  "evaluation_mode": "chronological_full_catalog",
+  "interactions": "data/processed/test_interactions.csv",
+  "output": "artifacts/evaluation/full_catalog_metrics.json",
+  "max_users": 2000,
+  "candidate_count": 200
+}

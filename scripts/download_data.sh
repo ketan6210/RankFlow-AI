@@ -6,6 +6,9 @@ if [[ ! -d data/raw/MINDsmall_train ]]; then
   unzip -q data/raw/MINDsmall_train.zip -d data/raw/MINDsmall_train
 fi
 if [[ ! -d data/raw/MINDsmall_dev ]]; then
-  curl -L --fail --retry 3 -o data/raw/MINDsmall_dev.zip 'https://mind201910small.blob.core.windows.net/release/MINDsmall_dev.zip'
+  if ! curl -L --fail --retry 3 -o data/raw/MINDsmall_dev.zip 'https://mind201910small.blob.core.windows.net/release/MINDsmall_dev.zip'; then
+    echo "Microsoft's MIND storage currently blocks public downloads. Download MINDsmall_dev under the Microsoft Research License and extract it to data/raw/MINDsmall_dev." >&2
+    exit 1
+  fi
   unzip -q data/raw/MINDsmall_dev.zip -d data/raw/MINDsmall_dev
 fi

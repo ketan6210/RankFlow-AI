@@ -1,0 +1,10 @@
+{
+  "model_name": "sentence-transformers/all-MiniLM-L6-v2",
+  "model_version": "v3_frozen_minilm",
+  "batch_size": 64,
+  "history_length": 20,
+  "article_text": "[CATEGORY] {category} [SUBCATEGORY] {subcategory} [TITLE] {title} [ABSTRACT] {abstract}",
+  "output": "artifacts/embeddings_minilm.npz",
+  "metadata_output": "artifacts/retrieval/minilm_frozen_metadata.json",
+  "seed": 7
+}

@@ -1,0 +1,1875 @@
+# RankFlow AI — FAANG-Level Upgrade Specification for Codex
+
+PROJECT:
+RankFlow AI — End-to-End Personalized News Recommendation, Retrieval, Ranking, Evaluation, and Serving System
+
+PRIMARY GOAL:
+Upgrade the existing RankFlow AI project into a highly defensible, production-oriented recommender-system portfolio project suitable for ML Engineer, AI Engineer, Applied Scientist, Recommender Systems, and related FAANG-level interviews.
+
+IMPORTANT:
+Do NOT blindly add technologies or rebuild features that already exist.
+First inspect the current repository and identify what is already implemented.
+Preserve working functionality unless a change is explicitly required.
+
+The final project should demonstrate:
+- recommendation-system fundamentals
+- retrieval systems
+- neural representation learning
+- sequence-aware user modeling
+- learning-to-rank
+- approximate nearest-neighbor search
+- multi-source candidate generation
+- offline experimentation
+- statistical rigor
+- cold-start handling
+- multi-objective ranking
+- real-user telemetry
+- serving
+- latency/quality/cost tradeoffs
+- monitoring
+- model versioning
+- deployment
+- reproducibility
+- clear technical documentation
+
+==================================================
+0. CURRENT PROJECT STATE — DO NOT DUPLICATE
+==================================================
+
+The project already contains or has implemented versions of:
+
+DATA:
+- Microsoft MIND-small dataset
+- approximately 51k articles
+- approximately 50k anonymous users
+- approximately 5.8M interactions
+- chronological train/test split
+- impression-level grouping to avoid leakage
+- article/user/interactions preprocessing
+
+RETRIEVAL:
+- neural two-tower retrieval
+- shared content-token embedding space
+- normalized user/article vectors
+- FAISS retrieval
+- approximately 200 candidates per user
+- previously clicked article filtering
+- NumPy fallback retrieval
+
+RETRIEVAL RESEARCH:
+- in-batch negatives
+- hard-negative mining
+- hard-negative margin loss
+- retrieval v1 and v2
+- observed Recall@200 improvement from hard-negative mining
+- downstream NDCG improvement
+
+RANKING:
+- logistic ranker
+- LightGBM binary ranker
+- portable GBDT
+- neural pointwise ranker
+- ranking features including:
+  - retrieval score
+  - recency
+  - category affinity
+  - popularity
+
+EVALUATION:
+- Recall@50
+- Recall@100
+- Recall@200
+- NDCG@5
+- NDCG@10
+- MAP@5
+- MAP@10
+- Hit Rate@5
+- Hit Rate@10
+- p50/p99 retrieval latency
+- deterministic user evaluation
+- model ablations
+- cold-start evaluation
+- manual failure/error analysis
+
+STATISTICS:
+- bootstrap confidence intervals
+- paired significance testing
+- multi-seed replay
+
+MULTI-OBJECTIVE RANKING:
+- category-diversity reranking
+- diversity-weight sweep
+- NDCG versus category-coverage tradeoff
+- selected operating point with NDCG-loss constraint
+
+SERVING:
+- FastAPI
+- recommendation endpoint
+- batch recommendation
+- health endpoint
+- monitoring endpoint
+- model-management endpoints
+- frontend
+- evaluation dashboard
+
+SYSTEMS:
+- in-memory LRU recommendation cache
+- batch vs real-time feature split
+- monitoring
+- drift simulation/checking
+- model registry
+- shadow inference
+- model activation
+- rollback
+- Docker
+- Cloud Run configuration
+- load benchmark
+- GitHub Actions CI
+- automated tests
+
+DOCUMENTATION:
+- README
+- Phase 2 report
+- Phase 3 report
+- research-style paper
+- blog-post draft
+- Mermaid architecture
+- reproducible commands
+
+IMPORTANT:
+Before implementing anything below, inspect these existing components and reuse/extend them rather than creating duplicate systems.
+
+==================================================
+1. PROJECT PRINCIPLES
+==================================================
+
+Follow these rules throughout the upgrade.
+
+1. Every architecture change must answer a specific research or systems question.
+
+2. Every model change must be evaluated against an explicit baseline.
+
+3. Every reported improvement must come from actual experiment output.
+
+4. Never fabricate metrics.
+
+5. Store experiment configs, seeds, outputs, and model versions.
+
+6. Keep benchmark-compatible evaluation separate from full-catalog retrieval evaluation.
+
+7. Do not describe exact FAISS search as approximate nearest-neighbor search.
+
+8. Do not treat impression position as a dwell-time proxy.
+
+9. Small real-user studies must be described as pilots, not statistically powered A/B tests.
+
+10. Prefer meaningful experiments over adding infrastructure purely for resume keywords.
+
+DO NOT ADD technologies such as Kafka, Kubernetes, Spark, Airflow, Feast, Redis, Ray, GraphQL, LLM agents, etc. unless the project has a concrete problem that requires them.
+
+==================================================
+2. PRIORITY ORDER
+==================================================
+
+Implement work in this order:
+
+P0:
+1. Evaluation correctness and official MIND benchmark
+2. Pretrained article encoder experiment
+3. Sequence-aware user encoder / NRMS-style baseline
+4. Ranking-aware objective using LambdaMART/LambdaRank
+5. Real ANN experiments: FlatIP vs HNSW vs IVF
+
+P1:
+6. Multi-source candidate generation
+7. Improved cold-start product flow
+8. Cloud deployment
+9. Real telemetry
+10. Real-user pilot
+11. Latency × quality × cost evaluation
+12. Experiment tracking/reproducibility
+
+P2:
+13. Optional contextual-bandit/offline exploration extension
+14. Final interview packaging and documentation
+
+==================================================
+3. WEEK 0 — EVALUATION CORRECTNESS
+==================================================
+
+GOAL:
+Create an evaluation framework that distinguishes benchmark-style MIND impression ranking from realistic full-catalog recommendation retrieval.
+
+WHY:
+Current full-catalog NDCG values are not directly comparable with standard MIND benchmark numbers.
+
+TASK 3.1 — Add official MIND-small validation support
+
+Update the data pipeline so it can use:
+
+MINDsmall_train
+MINDsmall_dev
+
+when both are available.
+
+Expected behavior:
+
+- train files are used for model training
+- dev behaviors are used for official benchmark-style ranking evaluation
+- custom chronological split remains available as a fallback
+- evaluation mode is explicitly recorded
+
+Add configuration such as:
+
+evaluation_mode:
+  official_mind
+  chronological_full_catalog
+
+TASK 3.2 — Create two distinct evaluation tracks
+
+TRACK A — OFFICIAL IMPRESSION RANKING
+
+For each MIND validation impression:
+- score only candidates contained in that impression
+- preserve impression grouping
+- rank candidate articles by model score
+- calculate:
+
+AUC
+MRR
+NDCG@5
+NDCG@10
+
+Output:
+artifacts/evaluation/official_mind_metrics.json
+
+TRACK B — FULL-CATALOG RECOMMENDATION
+
+Retrieve candidates from full article catalog.
+
+Calculate:
+
+Recall@50
+Recall@100
+Recall@200
+candidate miss rate
+retrieval latency p50
+retrieval latency p95
+retrieval latency p99
+
+Then rank retrieved candidates and calculate:
+
+NDCG@5
+NDCG@10
+MAP@5
+MAP@10
+HitRate@5
+HitRate@10
+
+Output:
+artifacts/evaluation/full_catalog_metrics.json
+
+TASK 3.3 — Cold-start segmentation
+
+Evaluate separately:
+
+cold users:
+history clicks < 5
+
+medium:
+5–19 historical clicks
+
+warm:
+>= 20 historical clicks
+
+Report all primary retrieval/ranking metrics per cohort.
+
+TASK 3.4 — Documentation
+
+Explain clearly:
+
+"Official MIND impression-ranking metrics and full-catalog retrieval metrics measure different tasks and must not be directly compared."
+
+ACCEPTANCE CRITERIA:
+
+- official train/dev pipeline works
+- metrics are grouped by impression correctly
+- full-catalog metrics still work
+- README clearly distinguishes evaluation regimes
+- tests validate impression grouping
+- no metric is labeled ambiguously
+
+==================================================
+4. WEEK 1 — RETRIEVAL QUALITY
+==================================================
+
+GOAL:
+Improve candidate retrieval and quantify exactly where quality improvements come from.
+
+Existing:
+Hard-negative mining already exists.
+
+Do not rebuild it from scratch.
+Extend the retrieval research suite.
+
+--------------------------------------------------
+4.1 PRETRAINED ARTICLE ENCODER
+--------------------------------------------------
+
+Replace or augment the custom token-embedding article representation with a pretrained sentence encoder.
+
+Initial recommended baseline:
+
+sentence-transformers/all-MiniLM-L6-v2
+
+Article text input should use:
+
+title
+abstract
+category
+subcategory
+
+Possible serialization:
+
+"[CATEGORY] {category} [SUBCATEGORY] {subcategory} [TITLE] {title} [ABSTRACT] {abstract}"
+
+Support:
+
+V1:
+existing token mean pooling
+
+V2:
+existing token encoder + hard negatives
+
+V3:
+frozen pretrained sentence encoder
+
+V4:
+frozen pretrained encoder + hard negatives
+
+V5:
+fine-tuned pretrained encoder + hard negatives
+
+Do not assume V5 is best.
+
+Measure:
+
+Recall@50
+Recall@100
+Recall@200
+candidate miss rate
+downstream NDCG@10
+training time
+embedding-generation time
+model size
+retrieval latency
+
+Store results in:
+
+artifacts/retrieval/encoder_ablation.json
+reports/RETRIEVAL_ENCODER_ABLATION.md
+
+Create table:
+
+Model | Hard Negatives | Fine-Tuned | Recall@50 | Recall@100 | Recall@200 | NDCG@10 | Train Time | Index Time | Model Size
+
+--------------------------------------------------
+4.2 HARD-NEGATIVE QUALITY ANALYSIS
+--------------------------------------------------
+
+Extend current hard-negative experiment.
+
+Measure:
+
+positive similarity distribution
+random-negative similarity distribution
+hard-negative similarity distribution
+
+Create visualization:
+
+positive vs random-negative vs hard-negative cosine similarity
+
+Also record:
+
+mean positive similarity
+mean random negative similarity
+mean hard negative similarity
+positive-hard margin
+
+Document how hard negatives alter the optimization problem.
+
+--------------------------------------------------
+4.3 RETRIEVAL FAILURE ANALYSIS
+--------------------------------------------------
+
+For at least 50 sampled bad recommendation cases classify failure cause:
+
+1. clicked article absent from candidate set
+2. clicked article retrieved but poorly ranked
+3. cold-start representation failure
+4. stale-interest mismatch
+5. popularity bias
+6. category mismatch
+7. content encoder semantic miss
+8. possible dataset ambiguity/noise
+
+Produce:
+
+reports/RETRIEVAL_ERROR_ANALYSIS.md
+
+Use aggregate counts and representative examples.
+
+==================================================
+5. WEEK 1.5 — SEQUENCE-AWARE USER MODEL
+==================================================
+
+GOAL:
+Move beyond simple history aggregation and model user-interest sequences.
+
+Implement at least one sequence-aware user encoder.
+
+Recommended architecture:
+
+article embeddings
+    ↓
+chronological click sequence
+    ↓
+position/time-gap embeddings
+    ↓
+multi-head self-attention or Transformer encoder
+    ↓
+attention pooling
+    ↓
+user embedding
+
+Potential input features:
+
+article semantic embedding
+category embedding
+subcategory embedding
+recency/time-gap embedding
+sequence-position embedding
+
+Compare:
+
+A. Mean pooling
+B. Attention pooling
+C. Transformer sequence encoder
+
+Optional external-style baseline:
+NRMS-inspired architecture
+
+Do NOT claim exact NRMS reproduction unless architecture/evaluation matches.
+
+Measure:
+
+official MIND:
+AUC
+MRR
+NDCG@5
+NDCG@10
+
+full catalog:
+Recall@50
+Recall@100
+Recall@200
+candidate miss rate
+downstream NDCG@10
+
+cold/medium/warm cohorts separately.
+
+Also measure:
+training time
+inference latency
+user-vector generation latency
+model memory
+
+RESEARCH QUESTION:
+
+"Does sequence-aware modeling improve recommendation quality enough to justify increased complexity compared with mean pooling?"
+
+Output:
+
+reports/USER_ENCODER_ABLATION.md
+artifacts/experiments/user_encoder_ablation.json
+
+==================================================
+6. WEEK 2 — LEARNING TO RANK
+==================================================
+
+GOAL:
+Resolve the observed mismatch between binary classification quality and top-k ranking quality.
+
+Existing finding:
+LightGBM binary classification had better pointwise log loss but worse NDCG than logistic ranking.
+
+Turn this into a formal learning-to-rank experiment.
+
+--------------------------------------------------
+6.1 IMPLEMENT LAMBDAMART / LAMBDARANK
+--------------------------------------------------
+
+Use LightGBM ranking objective.
+
+Group examples by impression/request.
+
+Candidate features may include existing:
+
+retrieval score
+recency
+category affinity
+popularity
+
+plus new optional features:
+
+semantic similarity
+history-category frequency
+history-subcategory frequency
+article age
+article popularity percentile
+source type
+candidate-source count
+freshness
+sequence-model score
+
+Models:
+
+1. Logistic BCE
+2. LightGBM binary BCE
+3. LambdaMART/LambdaRank
+4. Neural pointwise ranker
+
+Optional:
+5. neural pairwise ranker
+
+Evaluate:
+
+log loss where applicable
+AUC
+MRR
+NDCG@5
+NDCG@10
+MAP@10
+HitRate@10
+
+RESEARCH QUESTION:
+
+"Does optimizing a ranking-aware loss improve top-k ranking compared with models optimized for pointwise click prediction?"
+
+Create:
+
+reports/LEARNING_TO_RANK_EXPERIMENT.md
+artifacts/experiments/ranker_objective_comparison.json
+
+--------------------------------------------------
+6.2 FEATURE ABLATION
+--------------------------------------------------
+
+For the best ranking model run ablations:
+
+all features
+without retrieval score
+without recency
+without popularity
+without category affinity
+without semantic features
+without candidate-source features
+
+Record delta NDCG@10.
+
+Create feature-importance output where valid.
+
+Do not equate feature importance with causality.
+
+==================================================
+7. WEEK 2.5 — REAL ANN SYSTEMS EXPERIMENT
+==================================================
+
+GOAL:
+Prove understanding of nearest-neighbor retrieval tradeoffs.
+
+IMPORTANT:
+If current implementation uses:
+
+faiss.IndexFlatIP
+
+describe it as exact exhaustive inner-product search.
+
+Do NOT call IndexFlatIP ANN.
+
+Implement and compare:
+
+1. FlatIP
+2. HNSW
+3. IVF Flat
+
+Optional if useful:
+IVF-PQ
+
+--------------------------------------------------
+7.1 HNSW SWEEP
+--------------------------------------------------
+
+Experiment with:
+
+M:
+16
+32
+
+efSearch:
+32
+64
+128
+256
+
+Measure:
+
+Recall@200 relative to FlatIP
+p50
+p95
+p99 retrieval latency
+index build time
+index size/memory
+
+--------------------------------------------------
+7.2 IVF SWEEP
+--------------------------------------------------
+
+Experiment with reasonable nlist values depending on catalog size.
+
+Example:
+
+nlist:
+64
+128
+256
+
+nprobe:
+1
+5
+10
+20
+40
+
+Measure same metrics.
+
+--------------------------------------------------
+7.3 ANN QUALITY/LATENCY CURVE
+--------------------------------------------------
+
+Create plot:
+
+x-axis:
+p99 latency
+
+y-axis:
+Recall@200 relative to exact search
+
+Each point:
+FlatIP / HNSW configs / IVF configs
+
+Also create table:
+
+Index | Params | Recall@200 vs Exact | p50 | p95 | p99 | Build Time | Memory
+
+RESEARCH QUESTION:
+
+"What index provides the best retrieval-quality/latency tradeoff for RankFlow's catalog size?"
+
+Do not automatically choose HNSW.
+
+Choose based on measured result.
+
+Output:
+
+reports/ANN_BENCHMARK.md
+artifacts/benchmarks/ann_benchmark.json
+artifacts/plots/ann_recall_latency.png
+
+==================================================
+8. WEEK 3 — MULTI-SOURCE CANDIDATE GENERATION
+==================================================
+
+GOAL:
+Replace single-source retrieval with a realistic candidate-generation funnel.
+
+Candidate sources:
+
+1. semantic ANN retrieval
+2. trending/popularity
+3. category-affinity candidates
+4. recent/fresh-news candidates
+5. related-article candidates
+
+Suggested initial sizes:
+
+ANN:
+150
+
+category:
+50
+
+trending:
+50
+
+fresh:
+50
+
+related:
+50
+
+After union/dedup:
+target approximately 200–300 candidates
+
+Attach metadata to every candidate:
+
+article_id
+source(s)
+raw source score(s)
+number_of_sources
+retrieval rank per source
+
+Example:
+
+{
+  "article_id": "...",
+  "sources": ["ann", "fresh"],
+  "ann_rank": 12,
+  "ann_score": 0.83,
+  "fresh_rank": 4,
+  "source_count": 2
+}
+
+Add candidate-source information to ranking features.
+
+--------------------------------------------------
+8.1 SOURCE ABLATION
+--------------------------------------------------
+
+Evaluate:
+
+ANN only
+ANN + trending
+ANN + category
+ANN + fresh
+ANN + related
+all sources
+
+Measure:
+
+Recall@50
+Recall@100
+Recall@200
+candidate miss rate
+NDCG@10
+category coverage
+cold-start Recall@200
+latency
+
+Output:
+
+reports/CANDIDATE_SOURCE_ABLATION.md
+
+RESEARCH QUESTION:
+
+"Which retrieval sources improve candidate recall, especially for cold-start users?"
+
+==================================================
+9. WEEK 3.5 — MULTI-OBJECTIVE RANKING
+==================================================
+
+Existing diversity reranker already exists.
+
+Do NOT replace it unnecessarily.
+
+Extend evaluation.
+
+Objectives may include:
+
+relevance
+category diversity
+freshness
+novelty
+popularity concentration
+
+DO NOT use impression position as a dwell-time proxy.
+
+Possible metrics:
+
+NDCG@10
+category coverage@10
+intra-list diversity
+average article age
+novelty score
+popularity concentration
+
+Maintain an explicit product constraint, for example:
+
+maximize category coverage
+subject to NDCG@10 degradation <= 3%
+
+Create Pareto frontier.
+
+If current diversity weight 0.20 remains best under new model, report it.
+If not, update based on actual experiment.
+
+Output:
+
+reports/MULTI_OBJECTIVE_RANKING.md
+artifacts/plots/relevance_diversity_pareto.png
+
+==================================================
+10. WEEK 4 — COLD-START PRODUCT EXPERIENCE
+==================================================
+
+GOAL:
+Allow genuinely new users to receive personalized recommendations.
+
+Existing frontend selecting historical anonymous MIND users is useful for demos but does not create genuine new-user personalization.
+
+Add:
+
+"I'm new here"
+
+workflow.
+
+STEP 1:
+Ask user to choose 3–5 interests.
+
+Example categories:
+Technology
+Sports
+Finance
+Politics
+Entertainment
+Health
+Science
+Travel
+Food
+Autos
+Lifestyle
+
+Use categories actually available in dataset where possible.
+
+STEP 2:
+Show a small set of seed headlines.
+
+Ask user to click/select interesting articles.
+
+STEP 3:
+Generate initial user representation from:
+
+selected categories
+selected seed articles
+
+STEP 4:
+Serve personalized feed.
+
+STEP 5:
+Update short-term session representation as clicks arrive.
+
+Do not persist personally identifying information.
+
+Use anonymous random session IDs.
+
+--------------------------------------------------
+10.1 COLD-START STRATEGIES
+--------------------------------------------------
+
+Compare:
+
+A. popularity only
+B. selected-category popularity
+C. category-centroid embedding
+D. seed-click semantic embedding
+E. hybrid category + seed-click representation
+
+Evaluate offline where possible and report pilot telemetry online.
+
+==================================================
+11. WEEK 4.5 — REAL EVENT TELEMETRY
+==================================================
+
+Add a simple event logging layer.
+
+Prefer Postgres for deployed environment if practical.
+SQLite may be used locally.
+
+Minimum event schema:
+
+session_id
+anonymous_user_id
+experiment_variant
+impression_id
+article_id
+rank
+retrieval_sources
+retrieval_score
+ranking_score
+event_type
+model_version
+timestamp
+
+event_type:
+
+impression
+click
+
+Optional:
+
+session_start
+session_end
+interest_selected
+
+IMPORTANT:
+Do not log sensitive personal information.
+
+--------------------------------------------------
+11.1 BASIC ONLINE METRICS
+--------------------------------------------------
+
+Create aggregation for:
+
+unique sessions
+recommendations shown
+clicks
+CTR@1
+CTR@3
+CTR@10
+mean clicks/session
+median session duration
+cold-start CTR
+returning-session CTR
+category coverage
+no-click session rate
+
+Add telemetry endpoint/dashboard if appropriate.
+
+==================================================
+12. WEEK 5 — REAL CLOUD DEPLOYMENT
+==================================================
+
+GOAL:
+Deploy a real public end-to-end version.
+
+Use one practical platform:
+
+Google Cloud Run
+or
+Render
+or
+Railway
+or
+Fly.io
+
+Prefer current existing Cloud Run setup if practical.
+
+Requirements:
+
+- public URL
+- FastAPI backend
+- frontend
+- model artifacts
+- recommendation generation
+- monitoring
+- anonymous telemetry
+- health endpoint
+
+Secrets and credentials:
+use environment variables.
+
+Do not commit credentials.
+
+--------------------------------------------------
+12.1 DEPLOYMENT HEALTH
+--------------------------------------------------
+
+Track:
+
+startup time
+cold-start latency
+memory usage
+CPU
+error rate
+p50 latency
+p95 latency
+p99 latency
+
+==================================================
+13. WEEK 5.5 — REAL-USER PILOT
+==================================================
+
+GOAL:
+Collect genuine but small-scale usage data.
+
+Target:
+approximately 20–30 users.
+
+Potential sources:
+classmates
+friends
+LinkedIn
+university peers
+
+Do NOT describe this as a statistically powered A/B test.
+
+Call it:
+
+"Real-User Pilot"
+or
+"Online Telemetry Pilot"
+
+Record:
+
+number of users
+number of sessions
+recommendations displayed
+clicks
+CTR@1
+CTR@3
+CTR@10
+median session length
+cold-start behavior
+returning-user behavior
+category coverage
+no-click rate
+
+Compare:
+
+offline predictions
+vs
+observed pilot behavior
+
+Write:
+
+reports/REAL_USER_PILOT.md
+
+Include explicit caveat:
+
+"The pilot validates instrumentation and provides directional behavioral observations; the sample size is insufficient for statistically powered treatment-effect claims."
+
+==================================================
+14. WEEK 6 — LATENCY × QUALITY × COST
+==================================================
+
+GOAL:
+Evaluate the complete recommendation system as an engineering system rather than maximizing synthetic request count.
+
+Do NOT optimize solely for "10,000 concurrent users."
+
+Define SLO target.
+
+Example:
+
+availability > 99.5%
+p95 recommendation latency < 100 ms
+p99 < 200 ms
+error rate < 1%
+
+Adjust targets based on actual deployment environment.
+
+Test multiple system configurations.
+
+Example table:
+
+Configuration
+NDCG@10
+Recall@200
+p50 latency
+p95 latency
+p99 latency
+throughput
+memory
+CPU
+cost per 1k recommendations
+
+Possible configurations:
+
+logistic + FlatIP
+logistic + HNSW
+LambdaMART + HNSW
+Transformer user encoder + HNSW + LambdaMART
+best-quality model
+best-latency model
+
+Calculate approximate cost per 1,000 recommendations using actual cloud billing assumptions if possible.
+
+Clearly state assumptions.
+
+Output:
+
+reports/SYSTEM_TRADEOFF_REPORT.md
+artifacts/benchmarks/end_to_end_benchmark.json
+
+RESEARCH QUESTION:
+
+"What recommendation architecture offers the best quality/latency/cost tradeoff?"
+
+==================================================
+15. EXPERIMENT TRACKING AND REPRODUCIBILITY
+==================================================
+
+Use lightweight MLflow or Weights & Biases if practical.
+
+If adding an external tracker causes unnecessary deployment complexity, implement a structured local experiment registry instead.
+
+Every experiment should record:
+
+experiment_name
+timestamp
+git_commit
+dataset_version
+split_version
+seed
+model_name
+model_version
+hyperparameters
+training_duration
+hardware info if practical
+evaluation metrics
+artifact paths
+
+Ensure deterministic seeds where possible.
+
+Create configuration files under:
+
+configs/
+
+Suggested:
+
+configs/retrieval/
+configs/ranking/
+configs/evaluation/
+configs/ann/
+configs/serving/
+
+Command pattern should be reproducible.
+
+Example:
+
+python -m scripts.train_retrieval --config configs/retrieval/minilm_hardneg.yaml
+
+python -m scripts.evaluate --config configs/evaluation/official_mind.yaml
+
+==================================================
+16. STATISTICAL RIGOR
+==================================================
+
+Existing:
+bootstrap confidence intervals
+paired significance test
+multi-seed replay
+
+Preserve them.
+
+For major model comparisons report:
+
+mean metric
+95% bootstrap CI
+paired difference
+95% CI of difference
+significance test when appropriate
+
+Bootstrap at USER level when evaluating user-level recommendation metrics.
+
+For impression-ranking benchmark metrics, use appropriate impression/user grouping and document methodology.
+
+Do not run significance tests blindly.
+
+Use them for major decisions only.
+
+==================================================
+17. TESTING REQUIREMENTS
+==================================================
+
+Expand automated tests.
+
+Current tests should remain passing.
+
+Add tests for:
+
+1. official MIND impression grouping
+2. train/dev leakage
+3. candidate-source deduplication
+4. HNSW/IVF result format
+5. ranking-group generation for LambdaMART
+6. cold-start embedding generation
+7. event logging
+8. telemetry aggregation
+9. model activation
+10. rollback
+11. cache invalidation after model switch
+12. deterministic evaluation
+13. empty-history user
+14. unknown article handling
+15. unknown user handling
+16. duplicate session clicks
+17. ranking output length
+18. no previously clicked article returned unless intentionally configured
+
+CI must fail if tests fail.
+
+==================================================
+18. REPOSITORY STRUCTURE
+==================================================
+
+Do not force this exact structure if current project structure is already clean.
+
+Recommended additions:
+
+src/
+  data/
+  models/
+    retrieval/
+    ranking/
+    user_encoder/
+  retrieval/
+    exact.py
+    hnsw.py
+    ivf.py
+    multi_source.py
+  ranking/
+  eval/
+    official_mind.py
+    full_catalog.py
+    bootstrap.py
+    cohorts.py
+  telemetry/
+    events.py
+    metrics.py
+  serving/
+
+scripts/
+  train_retrieval.py
+  train_user_encoder.py
+  train_ranker.py
+  build_ann_indexes.py
+  evaluate_official_mind.py
+  evaluate_full_catalog.py
+  run_ann_benchmark.py
+  run_candidate_ablation.py
+  run_ranker_ablation.py
+  run_user_encoder_ablation.py
+  run_system_benchmark.py
+
+configs/
+  retrieval/
+  ranking/
+  evaluation/
+  ann/
+  serving/
+
+artifacts/
+  evaluation/
+  experiments/
+  benchmarks/
+  plots/
+
+reports/
+  OFFICIAL_MIND_BENCHMARK.md
+  RETRIEVAL_ENCODER_ABLATION.md
+  USER_ENCODER_ABLATION.md
+  LEARNING_TO_RANK_EXPERIMENT.md
+  ANN_BENCHMARK.md
+  CANDIDATE_SOURCE_ABLATION.md
+  MULTI_OBJECTIVE_RANKING.md
+  REAL_USER_PILOT.md
+  SYSTEM_TRADEOFF_REPORT.md
+
+==================================================
+19. FINAL EXPERIMENT MATRIX
+==================================================
+
+At completion there should be an experiment matrix similar to:
+
+RETRIEVAL MODEL:
+- popularity
+- token two-tower
+- token two-tower + hard negatives
+- pretrained sentence encoder
+- pretrained sentence encoder + hard negatives
+- fine-tuned pretrained encoder + hard negatives
+- sequence-aware user encoder
+
+ANN INDEX:
+- FlatIP
+- HNSW
+- IVF
+
+RANKER:
+- logistic
+- LightGBM binary
+- LambdaMART
+- neural pointwise
+- optional pairwise neural
+
+CANDIDATE SOURCES:
+- ANN only
+- ANN + category
+- ANN + trending
+- ANN + fresh
+- all sources
+
+RERANKING:
+- relevance only
+- relevance + diversity
+- relevance + diversity + freshness if justified
+
+==================================================
+20. REQUIRED FINAL TABLES
+==================================================
+
+TABLE A — OFFICIAL MIND BENCHMARK
+
+Model
+AUC
+MRR
+NDCG@5
+NDCG@10
+
+TABLE B — FULL-CATALOG RETRIEVAL
+
+Model
+Recall@50
+Recall@100
+Recall@200
+candidate miss rate
+NDCG@10
+
+TABLE C — USER ENCODER
+
+User Encoder
+NDCG@10
+Recall@200
+Cold Recall@200
+Training Time
+Inference Cost
+
+TABLE D — RANKING OBJECTIVES
+
+Ranker
+Loss Type
+Log Loss
+AUC
+NDCG@5
+NDCG@10
+
+TABLE E — ANN INDEX
+
+Index
+Parameters
+Recall vs Exact
+p50
+p95
+p99
+Memory
+Build Time
+
+TABLE F — CANDIDATE SOURCES
+
+Sources
+Recall@200
+Cold Recall@200
+NDCG@10
+Coverage
+Latency
+
+TABLE G — MULTI-OBJECTIVE
+
+Weight
+NDCG@10
+Category Coverage
+Intra-list Diversity
+Freshness
+
+TABLE H — SYSTEM TRADEOFF
+
+Configuration
+NDCG@10
+Recall@200
+p50
+p95
+p99
+RPS
+Memory
+Estimated Cost/1k Recs
+
+==================================================
+21. REQUIRED FINAL VISUALIZATIONS
+==================================================
+
+Generate publication-quality plots for:
+
+1. retrieval model Recall@200 comparison
+2. pretrained encoder ablation
+3. sequence-model comparison
+4. hard-negative similarity distributions
+5. ranker objective comparison
+6. ANN Recall vs p99 latency
+7. candidate-source ablation
+8. cold vs medium vs warm user performance
+9. NDCG vs category-diversity Pareto frontier
+10. quality vs latency
+11. quality vs estimated serving cost
+12. optional real-user pilot funnel
+
+Avoid misleading axes.
+
+Clearly label offline vs online metrics.
+
+==================================================
+22. DOCUMENTATION STRUCTURE
+==================================================
+
+Final README should have:
+
+1. Project overview
+2. Why recommender systems need retrieval + ranking
+3. Architecture diagram
+4. Dataset
+5. Evaluation methodology
+6. Official benchmark evaluation
+7. Retrieval architecture
+8. Retrieval experiments
+9. Sequence-aware user modeling
+10. ANN search experiment
+11. Candidate-generation architecture
+12. Ranking architecture
+13. Learning-to-rank experiment
+14. Multi-objective reranking
+15. Cold-start system
+16. Serving architecture
+17. Monitoring
+18. Deployment
+19. Real-user pilot
+20. Quality/latency/cost tradeoff
+21. Reproducibility
+22. Limitations
+23. Future work
+24. Setup
+25. API usage
+26. Demo
+
+==================================================
+23. LIMITATIONS — MUST BE EXPLICIT
+==================================================
+
+Document limitations including:
+
+- MIND-small represents a limited news time window
+- click labels are implicit feedback
+- news recommendation may contain exposure/position biases
+- anonymous user histories are short for some users
+- offline replay cannot reproduce a randomized production experiment
+- small real-user pilot is not a statistically powered online experiment
+- category diversity is only one proxy for feed quality
+- cloud benchmark depends on chosen instance/runtime configuration
+- real production systems operate at vastly larger catalog/user scale
+- transformer/sequence improvements may not justify latency at current small catalog size
+- MIND article URLs may no longer be publicly accessible
+
+==================================================
+24. WHAT NOT TO CLAIM
+==================================================
+
+Never claim:
+
+"production-scale"
+unless backed by measured scale.
+
+Never claim:
+
+"10k real users"
+unless actual users exist.
+
+Never call:
+
+IndexFlatIP approximate nearest-neighbor search.
+
+Never call:
+
+position-in-impression dwell time.
+
+Never call:
+
+20–30-user pilot an A/B test.
+
+Never state:
+
+"statistically significant"
+without a valid test.
+
+Never compare:
+
+full-catalog NDCG directly to official MIND impression-ranking NDCG.
+
+Never fabricate:
+CTR
+session length
+cloud latency
+cost
+user counts
+model improvements
+
+==================================================
+25. INTERVIEW QUESTIONS THE PROJECT MUST ANSWER
+==================================================
+
+Documentation and code should make it possible to answer:
+
+1. Why use a two-stage recommender instead of scoring every article with the ranker?
+
+2. Why two-tower retrieval?
+
+3. What is the difference between candidate Recall@200 and NDCG@10?
+
+4. Why can a ranker with better log loss have worse NDCG?
+
+5. Why did hard-negative mining improve retrieval?
+
+6. What makes a negative "hard"?
+
+7. Why use pretrained text embeddings?
+
+8. Did fine-tuning the pretrained encoder help enough to justify cost?
+
+9. Why use sequence-aware user modeling?
+
+10. Why use LambdaMART instead of binary LightGBM?
+
+11. What is the difference between pointwise, pairwise, and listwise ranking?
+
+12. Why did you choose your final ANN index?
+
+13. What is HNSW's main tradeoff?
+
+14. What is IVF's main tradeoff?
+
+15. Why not always use exact FlatIP?
+
+16. Why use multiple candidate sources?
+
+17. How do you handle new users?
+
+18. How do you balance relevance and diversity?
+
+19. Why is offline evaluation insufficient?
+
+20. What did the real-user pilot reveal?
+
+21. What metrics would you monitor in real production?
+
+22. How would you detect drift?
+
+23. How would you roll back a bad model?
+
+24. What happens if the shadow model performs poorly?
+
+25. How would architecture change from 50k articles to 500M items?
+
+26. How would you handle rapidly changing user interests?
+
+27. How would you prevent popularity bias?
+
+28. What would you cache?
+
+29. What would you precompute?
+
+30. What would you optimize under a 100-ms serving budget?
+
+31. Why shouldn't benchmark MIND nDCG be compared to full-catalog nDCG?
+
+32. How did you avoid train/test leakage?
+
+33. Why bootstrap by user?
+
+34. What experiment changed an engineering decision?
+
+35. What treatment did you reject and why?
+
+==================================================
+26. OPTIONAL CONTEXTUAL BANDIT EXTENSION
+==================================================
+
+Only implement after P0/P1 tasks are complete.
+
+Goal:
+demonstrate exploration/exploitation.
+
+Do not pretend MIND provides a true online bandit environment.
+
+Possible offline simulation:
+
+strategies:
+epsilon-greedy
+UCB
+Thompson sampling
+
+reward:
+historical click label
+
+Discuss strong limitations of replay-based counterfactual evaluation.
+
+This should remain optional.
+
+==================================================
+27. FINAL PRODUCT ARCHITECTURE
+==================================================
+
+Target conceptual architecture:
+
+                     OFFLINE TRAINING
+                           |
+            +--------------+--------------+
+            |              |              |
+      Article Encoder   User Sequence   Ranking Model
+      MiniLM/BERT       Transformer     LambdaMART
+            |              |              |
+            +--------------+--------------+
+                           |
+                     Model Registry
+                           |
+====================================================
+                           |
+                     ONLINE SERVING
+                           |
+                    User / Session
+                           |
+             +-------------+-------------+
+             |             |             |
+          ANN/HNSW      Trending      Category
+             |             |             |
+             +-------------+-------------+
+                           |
+                    Candidate Merge
+                           |
+                       De-duplication
+                           |
+                    First-stage Rank
+                           |
+                        Top ~100
+                           |
+                     Final Ranker
+                           |
+                Diversity/Freshness Rerank
+                           |
+                        Top 10
+                           |
+                        FastAPI
+                           |
+                       User Feed
+                           |
+                 Impressions / Clicks
+                           |
+               Telemetry + Monitoring
+                           |
+                 Experiment Analysis
+
+==================================================
+28. FINAL DEFINITION OF DONE
+==================================================
+
+RankFlow AI is considered FAANG-level portfolio-ready when:
+
+[ ] official MIND benchmark evaluation exists
+
+[ ] full-catalog evaluation exists separately
+
+[ ] pretrained article encoder experiment is complete
+
+[ ] hard-negative comparison is reproducible
+
+[ ] sequence-aware user model is evaluated
+
+[ ] LambdaMART/LambdaRank is evaluated
+
+[ ] FlatIP vs HNSW vs IVF experiment exists
+
+[ ] ANN quality/latency graph exists
+
+[ ] multi-source candidate generation exists
+
+[ ] source ablation exists
+
+[ ] cold-start onboarding works
+
+[ ] multi-objective relevance/diversity tradeoff is documented
+
+[ ] deployed public URL works
+
+[ ] anonymous impression/click telemetry works
+
+[ ] real-user pilot report exists
+
+[ ] cloud p50/p95/p99 latency is measured
+
+[ ] estimated cost per 1k recommendations is documented
+
+[ ] model versioning/shadowing/rollback still works
+
+[ ] automated tests pass
+
+[ ] CI passes
+
+[ ] experiment configs/seeds are stored
+
+[ ] no fabricated metrics exist
+
+[ ] architecture diagram is current
+
+[ ] README clearly explains every major design decision
+
+[ ] 60–90 second demo video exists
+
+[ ] project screenshots exist
+
+[ ] final technical blog/report exists
+
+[ ] resume bullets use measured results only
+
+==================================================
+29. CODEX EXECUTION INSTRUCTIONS
+==================================================
+
+Codex should work incrementally.
+
+Before each major change:
+
+1. inspect current repository
+2. identify existing files/components
+3. state what will be reused
+4. make the smallest coherent implementation
+5. add/update tests
+6. run tests
+7. run the relevant experiment if feasible
+8. store metrics
+9. update documentation
+10. commit logical changes separately if Git operations are authorized
+
+Do not rewrite the entire project unnecessarily.
+
+Do not delete existing experiments.
+
+Do not overwrite old metrics.
+
+Version artifacts.
+
+Example:
+
+retrieval_v1.json
+retrieval_v2_hardneg.json
+retrieval_v3_minilm.json
+
+Prefer deterministic scripts over notebooks for final experiments.
+
+Every experiment script should be runnable from the command line.
+
+If an experiment is computationally expensive:
+
+- make sample size configurable
+- support smoke-test mode
+- support full-run mode
+
+Never invent final full-run results from smoke tests.
+
+==================================================
+30. SUGGESTED IMPLEMENTATION ORDER FOR CODEX
+==================================================
+
+PHASE A:
+Evaluation correctness
+
+A1. inspect current data/evaluation pipeline
+A2. add official MIND dev support
+A3. implement official impression ranking evaluator
+A4. keep separate full-catalog evaluator
+A5. add tests
+A6. update README
+
+PHASE B:
+Retrieval research
+
+B1. integrate pretrained article encoder
+B2. create encoder ablation configs
+B3. reuse existing hard-negative pipeline
+B4. run retrieval comparison
+B5. analyze similarity distributions
+B6. produce report
+
+PHASE C:
+Sequence modeling
+
+C1. add sequence-aware user encoder
+C2. add mean/attention/Transformer comparison
+C3. evaluate cohorts
+C4. document quality-cost tradeoff
+
+PHASE D:
+Learning-to-rank
+
+D1. implement LambdaMART
+D2. group training examples correctly
+D3. compare to logistic and binary LightGBM
+D4. feature ablations
+D5. report ranking-objective mismatch
+
+PHASE E:
+ANN
+
+E1. confirm existing FlatIP behavior
+E2. add HNSW
+E3. add IVF
+E4. build sweep benchmark
+E5. generate latency-quality plot
+E6. select final index empirically
+
+PHASE F:
+Candidate generation
+
+F1. create multi-source candidate interface
+F2. add trending
+F3. add category
+F4. add fresh
+F5. add related
+F6. deduplicate and attach source metadata
+F7. candidate-source ablation
+
+PHASE G:
+Product + online system
+
+G1. add new-user onboarding
+G2. add anonymous session model
+G3. add event logging
+G4. add telemetry aggregation
+G5. deploy cloud
+G6. verify production metrics
+
+PHASE H:
+Pilot and packaging
+
+H1. collect pilot data
+H2. produce pilot report
+H3. run end-to-end cloud benchmark
+H4. calculate quality/latency/cost table
+H5. update architecture diagram
+H6. finish README
+H7. create demo screenshots/video
+H8. create interview question document
+
+==================================================
+31. FINAL SUCCESS CRITERION
+==================================================
+
+The objective is NOT:
+
+"RankFlow uses the most technologies."
+
+The objective is:
+
+"RankFlow demonstrates that every important recommendation-system design choice was motivated, experimentally evaluated, measured, and converted into an engineering decision."
+
+A strong final project story should sound like:
+
+"We first built a two-stage retrieval-and-ranking news recommender. Error analysis showed candidate retrieval was the dominant failure mode, so we improved the retrieval objective using hard negatives and pretrained representations. We then tested sequence-aware user modeling and ranking-aware objectives. We benchmarked exact versus approximate FAISS indexes to select an operating point based on recall and p99 latency rather than assuming ANN was better. We expanded retrieval into multiple candidate sources, evaluated relevance/diversity tradeoffs, built cold-start personalization, deployed the system, collected anonymous real-user telemetry, and measured quality/latency/cost tradeoffs. Every rollout decision is backed by offline experiments, confidence intervals, or observed system measurements."
+
+That is the standard the implementation should target.

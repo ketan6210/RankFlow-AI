@@ -75,10 +75,12 @@ def build(raw_dir: Path, output_dir: Path) -> None:
     with (output_dir / "users.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=["user_id", "history"]); writer.writeheader()
         writer.writerows({"user_id": user, "history": " ".join(sorted(history))} for user, history in histories.items())
+    evaluation_mode = "official_mind" if dev_dir.exists() else "chronological_full_catalog"
     stats = {"articles": len(articles), "users": len(histories), "interactions": len(interactions),
              "train_interactions": sum(x["source"] == "train" for x in interactions),
              "test_interactions": sum(x["source"] == "dev" for x in interactions),
-             "split": split_description}
+             "split": split_description, "evaluation_mode": evaluation_mode,
+             "official_dev_available": dev_dir.exists()}
     (output_dir / "stats.json").write_text(json.dumps(stats, indent=2))
     print(json.dumps(stats, indent=2))
 
